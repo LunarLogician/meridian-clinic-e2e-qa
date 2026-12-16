@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: clinic_user
+      POSTGRES_PASSWORD: clinic_pass
+      POSTGRES_DB: clinic_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - clinic_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinic_user -d clinic_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      APP_URL: http://localhost:3000
+      DATABASE_URL: postgresql://clinic_user:clinic_pass@db:5432/clinic_db
+      JWT_ACCESS_SECRET: change-this-access-secret-in-production-env
+      JWT_REFRESH_SECRET: change-this-refresh-secret-in-production-env
+      JWT_TTL_MINUTES: "60"
+      REFRESH_TTL_DAYS: "7"
+      BCRYPT_COST: "12"
+      EMAIL_TRANSPORT: mock
+
+volumes:
+  clinic_pgdata:

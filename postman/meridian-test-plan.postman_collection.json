@@ -1,0 +1,2631 @@
+{
+  "info": {
+    "_postman_id": "66f1b2cf-eb58-5012-a4df-2125dc0bdddb",
+    "name": "Meridian Clinic \u2013 Assignment 03 test plan",
+    "description": "Automated API checks for the Assignment 03 test cases (TC-01 to TC-33, except TC-16 which is in JMeter).\n\nBefore every run: `npm run db:seed:testplan` (resets the data). Then run the whole collection in order, with the Collection Runner or `npm run test:api`.\n\nTimes are clinic time (PKT, UTC+5); the API uses UTC.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Setup",
+      "description": "Signs in as admin, freezes the test clock at 24 Nov 2026 09:00 AM PKT, and finds Dr. Ahmed Khan's slot ids.",
+      "item": [
+        {
+          "name": "Setup: health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/health",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: sign in as admin (24 Nov 2026 09:00 AM PKT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as admin@clinic.local. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@clinic.local\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: test clock = 24 Nov 2026 09:00 AM PKT",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/settings",
+            "description": "The test plan's dates are in Nov 2026, so 'now' is frozen just before them.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testClock\": \"2026-11-24T04:00:00.000Z\",\n  \"emailServiceEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Clock is frozen at 24 Nov 2026 09:00 AM PKT\", () => pm.expect(new Date(pm.response.json().settings.testClock).toISOString()).to.eql(\"2026-11-24T04:00:00.000Z\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: find Dr. Ahmed Khan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors?search=Ahmed",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const doc = pm.response.json().doctors.find(d => d.fullName === \"Dr. Ahmed Khan\");",
+                  "pm.test(\"Dr. Ahmed Khan exists (run npm run db:seed:testplan first)\", () => pm.expect(doc, \"doctor\").to.be.an(\"object\"));",
+                  "pm.collectionVariables.set(\"ahmedDoctorId\", doc.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: look up slot ids (25 and 26 Nov)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/{{ahmedDoctorId}}/slots?includeBooked=true&from=2026-11-24T19:00:00.000Z&to=2026-11-26T19:00:00.000Z",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const slots = pm.response.json().slots;",
+                  "const byStart = {};",
+                  "slots.forEach(s => { byStart[new Date(s.startTime).toISOString()] = s; });",
+                  "pm.test(\"Slot slot_25_1000 exists\", () => pm.expect(byStart[\"2026-11-25T05:00:00.000Z\"]).to.be.an(\"object\"));",
+                  "if (byStart[\"2026-11-25T05:00:00.000Z\"]) pm.collectionVariables.set(\"slot_25_1000\", byStart[\"2026-11-25T05:00:00.000Z\"].id);",
+                  "pm.test(\"Slot slot_25_1100 exists\", () => pm.expect(byStart[\"2026-11-25T06:00:00.000Z\"]).to.be.an(\"object\"));",
+                  "if (byStart[\"2026-11-25T06:00:00.000Z\"]) pm.collectionVariables.set(\"slot_25_1100\", byStart[\"2026-11-25T06:00:00.000Z\"].id);",
+                  "pm.test(\"Slot slot_25_1130 exists\", () => pm.expect(byStart[\"2026-11-25T06:30:00.000Z\"]).to.be.an(\"object\"));",
+                  "if (byStart[\"2026-11-25T06:30:00.000Z\"]) pm.collectionVariables.set(\"slot_25_1130\", byStart[\"2026-11-25T06:30:00.000Z\"].id);",
+                  "pm.test(\"Slot slot_26_1000 exists\", () => pm.expect(byStart[\"2026-11-26T05:00:00.000Z\"]).to.be.an(\"object\"));",
+                  "if (byStart[\"2026-11-26T05:00:00.000Z\"]) pm.collectionVariables.set(\"slot_26_1000\", byStart[\"2026-11-26T05:00:00.000Z\"].id);",
+                  "pm.test(\"Slot slot_26_1100 exists\", () => pm.expect(byStart[\"2026-11-26T06:00:00.000Z\"]).to.be.an(\"object\"));",
+                  "if (byStart[\"2026-11-26T06:00:00.000Z\"]) pm.collectionVariables.set(\"slot_26_1100\", byStart[\"2026-11-26T06:00:00.000Z\"].id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-01 Patient registration (TC-01 to TC-04)",
+      "description": "",
+      "item": [
+        {
+          "name": "TC-01 Successful patient registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Ali Ahmed\",\n  \"email\": \"ali@gmail.com\",\n  \"phone\": \"03001234567\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 201\", () => pm.response.to.have.status(201));",
+                  "const u = pm.response.json().user;",
+                  "pm.test(\"Account created for Ali Ahmed as a patient\", () => {",
+                  "  pm.expect(u.fullName).to.eql(\"Ali Ahmed\");",
+                  "  pm.expect(u.email).to.eql(\"ali@gmail.com\");",
+                  "  pm.expect(u.role).to.eql(\"patient\");",
+                  "});",
+                  "pm.test(\"Password is never returned\", () => pm.expect(u).to.not.have.property(\"passwordHash\"));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-02 Registration with missing name",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "Uses a fresh email so the only problem is the empty name.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"\",\n  \"email\": \"ali.tc02@gmail.com\",\n  \"phone\": \"03001234567\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Message says the name is required\", () => pm.expect(pm.response.json().error.message.toLowerCase()).to.include(\"name is required\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-03 Registration with invalid email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Ali Ahmed\",\n  \"email\": \"ali@gmail\",\n  \"phone\": \"03001234567\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Message says the email is invalid\", () => pm.expect(pm.response.json().error.message.toLowerCase()).to.include(\"email\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-04 Registration with an already registered email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Ahmed Khan\",\n  \"email\": \"ali@gmail.com\",\n  \"phone\": \"03001112222\",\n  \"password\": \"Ahmed@123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Message says the email is already registered\", () => pm.expect(pm.response.json().error.message.toLowerCase()).to.include(\"already exists\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-02 Login (TC-05 to TC-08)",
+      "description": "",
+      "item": [
+        {
+          "name": "TC-05 Login with valid credentials",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);",
+                  "pm.test(\"Signed in as Ali Ahmed (patient)\", () => { const u = pm.response.json().user; pm.expect(u.email).to.eql(\"ali@gmail.com\"); pm.expect(u.role).to.eql(\"patient\"); });",
+                  "pm.test(\"Session cookie is set\", () => pm.expect(pm.cookies.has(\"access_token\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06 Login with incorrect password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Wrong@123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Error message shown\", () => pm.expect(pm.response.json().error.message).to.eql(\"Invalid email or password.\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07 Login with unregistered email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"unknown@gmail.com\",\n  \"password\": \"Unknown@123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Error message shown\", () => pm.expect(pm.response.json().error.message).to.eql(\"Invalid email or password.\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08 Login with empty credentials",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"\",\n  \"password\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 400\", () => pm.response.to.have.status(400));",
+                  "const details = pm.response.json().error.details.map(d => d.path);",
+                  "pm.test(\"Both fields are reported as required\", () => { pm.expect(details).to.include(\"email\"); pm.expect(details).to.include(\"password\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-03 Doctors and slots (TC-09 to TC-11)",
+      "description": "",
+      "item": [
+        {
+          "name": "Sign in as Ali Ahmed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-09 Display doctor information",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const doc = pm.response.json().doctors.find(d => d.fullName === \"Dr. Ahmed Khan\");",
+                  "pm.test(\"Dr. Ahmed Khan is listed\", () => pm.expect(doc).to.be.an(\"object\"));",
+                  "pm.test(\"Specialty is Cardiology\", () => pm.expect(doc.specialty).to.eql(\"Cardiology\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-10 Display available slots on 25 Nov 2026",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/{{ahmedDoctorId}}/slots?from=2026-11-24T19:00:00.000Z&to=2026-11-25T19:00:00.000Z",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const slots = pm.response.json().slots;",
+                  "pm.test(\"6 open slots, 9:00 AM to 11:30 AM PKT\", () => pm.expect(slots.length).to.eql(6));",
+                  "pm.test(\"Every listed slot is available (no booked slots shown)\", () => slots.forEach(s => pm.expect(s.isBooked).to.be.false));",
+                  "pm.test(\"10:00 AM PKT is offered\", () => pm.expect(slots.map(s => s.id)).to.include(pm.collectionVariables.get(\"slot_25_1000\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-11 No doctors available (empty result)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors?specialty=Neurosurgery",
+            "description": "The seeded clinic has doctors, so this asks for a specialty nobody has. The UI then shows the 'No doctors are currently available' message. An empty-database version runs in the automated Vitest suite."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Empty list returned (UI shows: No doctors are currently available)\", () => pm.expect(pm.response.json().doctors).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-04 Booking (TC-12 to TC-14) and TC-29",
+      "description": "",
+      "item": [
+        {
+          "name": "TC-12 Successful booking (25 Nov 2026, 10:00 AM)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotId\": \"{{slot_25_1000}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 201\", () => pm.response.to.have.status(201));",
+                  "const a = pm.response.json().appointment;",
+                  "pm.collectionVariables.set(\"aliAppointmentId\", a.id);",
+                  "pm.test(\"Confirmation has doctor, date, time and status\", () => {",
+                  "  pm.expect(a.doctorName).to.eql(\"Dr. Ahmed Khan\");",
+                  "  pm.expect(new Date(a.startTime).toISOString()).to.eql(\"2026-11-25T05:00:00.000Z\");",
+                  "  pm.expect(a.status).to.eql(\"booked\");",
+                  "});",
+                  "pm.test(\"TC-29 Confirmation email was sent\", () => pm.expect(pm.response.json().notification.status).to.eql(\"sent\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-29 Confirmation email is in Ali's inbox",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json().notifications.find(x => x.appointmentId === pm.collectionVariables.get(\"aliAppointmentId\") && x.type === \"booking_confirmed\");",
+                  "pm.test(\"Booking confirmation email exists with status sent\", () => { pm.expect(n).to.be.an(\"object\"); pm.expect(n.status).to.eql(\"sent\"); });",
+                  "pm.test(\"Email names the doctor\", () => pm.expect(n.subject).to.include(\"Dr. Ahmed Khan\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-13 Booking without selecting a slot",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Message asks for a slot\", () => pm.expect(pm.response.json().error.message.toLowerCase()).to.include(\"slot\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-14 Booking an unavailable slot (10:00 AM again)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotId\": \"{{slot_25_1000}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Told the slot is unavailable\", () => pm.expect(pm.response.json().error.code).to.eql(\"SLOT_ALREADY_BOOKED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-05 Double booking (TC-15)",
+      "description": "TC-16 (two patients at the same instant) needs real parallel requests, so it is in the JMeter plan.",
+      "item": [
+        {
+          "name": "Sign in as Sara Khan (Patient B)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as sara@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sara@gmail.com\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-15 Patient B does not see the booked slot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/{{ahmedDoctorId}}/slots?from=2026-11-24T19:00:00.000Z&to=2026-11-25T19:00:00.000Z",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"10:00 AM is no longer offered\", () => pm.expect(pm.response.json().slots.map(s => s.id)).to.not.include(pm.collectionVariables.get(\"slot_25_1000\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-15 Patient B tries to book it anyway",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotId\": \"{{slot_25_1000}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Rejected as already booked\", () => pm.expect(pm.response.json().error.code).to.eql(\"SLOT_ALREADY_BOOKED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-06 View appointments (TC-17 to TC-19)",
+      "description": "",
+      "item": [
+        {
+          "name": "TC-18 Previous appointments (Sara, 10 Nov 2026)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/appointments?timeframe=previous",
+            "description": "The test plan names Ali Ahmed, but Ali is only created in TC-01, so he can have no past visit. The seed gives Sara Khan the 10 Nov 2026 visit instead."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json().appointments.find(x => new Date(x.startTime).toISOString() === \"2026-11-10T05:00:00.000Z\");",
+                  "pm.test(\"10 Nov 2026 visit with Dr. Ahmed Khan is listed\", () => { pm.expect(a).to.be.an(\"object\"); pm.expect(a.doctorName).to.eql(\"Dr. Ahmed Khan\"); });",
+                  "pm.test(\"Status is completed\", () => pm.expect(a.status).to.eql(\"completed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: remember Sara's 26 Nov 11:00 appointment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/appointments?timeframe=upcoming",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json().appointments.find(x => new Date(x.startTime).toISOString() === \"2026-11-26T06:00:00.000Z\");",
+                  "pm.test(\"Sara holds 26 Nov 11:00 AM\", () => pm.expect(a).to.be.an(\"object\"));",
+                  "pm.collectionVariables.set(\"saraAppointmentId\", a.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Ali Ahmed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-17 Upcoming appointments (Ali)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/appointments?timeframe=upcoming",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json().appointments.find(x => x.id === pm.collectionVariables.get(\"aliAppointmentId\"));",
+                  "pm.test(\"25 Nov 10:00 AM with Dr. Ahmed Khan is listed\", () => { pm.expect(a).to.be.an(\"object\"); pm.expect(a.doctorName).to.eql(\"Dr. Ahmed Khan\"); pm.expect(new Date(a.startTime).toISOString()).to.eql(\"2026-11-25T05:00:00.000Z\"); });",
+                  "pm.test(\"Status is booked\", () => pm.expect(a.status).to.eql(\"booked\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-19 Setup: register a new patient",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"New Patient\",\n  \"email\": \"new.patient.{{$timestamp}}@gmail.com\",\n  \"phone\": \"03005550000\",\n  \"password\": \"NewPass@123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 201\", () => pm.response.to.have.status(201));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-19 No upcoming appointments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/appointments?timeframe=upcoming",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Upcoming list is empty\", () => pm.expect(pm.response.json().appointments).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-19 No previous appointments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/appointments?timeframe=previous",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Previous list is empty\", () => pm.expect(pm.response.json().appointments).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-07 Cancel and reschedule (TC-20 to TC-24, TC-33) and TC-30, TC-31",
+      "description": "Uses the admin test clock to stand at the times the test plan names.",
+      "item": [
+        {
+          "name": "Sign in as Ali Ahmed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-24 Reschedule into an occupied slot (26 Nov 11:00 AM)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{aliAppointmentId}}/reschedule",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newSlotId\": \"{{slot_26_1100}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Told the slot is unavailable\", () => pm.expect(pm.response.json().error.message.toLowerCase()).to.match(/booked|unavailable/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-24 Original appointment unchanged",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/appointments/{{aliAppointmentId}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Still 25 Nov 10:00 AM, booked\", () => { const a = pm.response.json().appointment; pm.expect(new Date(a.startTime).toISOString()).to.eql(\"2026-11-25T05:00:00.000Z\"); pm.expect(a.status).to.eql(\"booked\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: sign in as admin (25 Nov 2026 09:00 AM PKT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as admin@clinic.local. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@clinic.local\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: test clock = 25 Nov 2026 09:00 AM PKT",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/settings",
+            "description": "One hour before Ali's 10:00 AM appointment.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testClock\": \"2026-11-25T04:00:00.000Z\",\n  \"emailServiceEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Clock is frozen at 25 Nov 2026 09:00 AM PKT\", () => pm.expect(new Date(pm.response.json().settings.testClock).toISOString()).to.eql(\"2026-11-25T04:00:00.000Z\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Ali Ahmed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-23 Reschedule less than 2 hours before",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{aliAppointmentId}}/reschedule",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newSlotId\": \"{{slot_26_1000}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Rejected by the 2-hour policy\", () => pm.expect(pm.response.json().error.code).to.eql(\"TWO_HOUR_POLICY_VIOLATION\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-21 Cancel less than 2 hours before",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{aliAppointmentId}}/cancel",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Rejected by the 2-hour policy\", () => pm.expect(pm.response.json().error.code).to.eql(\"TWO_HOUR_POLICY_VIOLATION\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-21/23 Appointment unchanged",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/appointments/{{aliAppointmentId}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Still 25 Nov 10:00 AM, booked\", () => { const a = pm.response.json().appointment; pm.expect(new Date(a.startTime).toISOString()).to.eql(\"2026-11-25T05:00:00.000Z\"); pm.expect(a.status).to.eql(\"booked\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: sign in as admin (25 Nov 2026 07:00 AM PKT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as admin@clinic.local. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@clinic.local\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: test clock = 25 Nov 2026 07:00 AM PKT",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/settings",
+            "description": "Three hours before Ali's 10:00 AM appointment.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testClock\": \"2026-11-25T02:00:00.000Z\",\n  \"emailServiceEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Clock is frozen at 25 Nov 2026 07:00 AM PKT\", () => pm.expect(new Date(pm.response.json().settings.testClock).toISOString()).to.eql(\"2026-11-25T02:00:00.000Z\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: sign in as Sara Khan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as sara@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sara@gmail.com\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: Sara frees 26 Nov 11:00 AM",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{saraAppointmentId}}/cancel",
+            "description": "TC-24 needed this slot taken; TC-22 needs it free.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Ali Ahmed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-22 Reschedule 25 Nov 10:00 AM to 26 Nov 11:00 AM",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{aliAppointmentId}}/reschedule",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newSlotId\": \"{{slot_26_1100}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"aliRescheduledId\", body.appointment.id);",
+                  "pm.test(\"New appointment is 26 Nov 11:00 AM, booked\", () => { pm.expect(new Date(body.appointment.startTime).toISOString()).to.eql(\"2026-11-26T06:00:00.000Z\"); pm.expect(body.appointment.status).to.eql(\"booked\"); });",
+                  "pm.test(\"Old appointment is marked rescheduled\", () => pm.expect(body.previousAppointment.status).to.eql(\"rescheduled\"));",
+                  "pm.test(\"TC-31 Reschedule email was sent\", () => pm.expect(body.notification.status).to.eql(\"sent\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-22 Original slot is released",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/{{ahmedDoctorId}}/slots?from=2026-11-24T19:00:00.000Z&to=2026-11-25T19:00:00.000Z",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"25 Nov 10:00 AM is offered again\", () => pm.expect(pm.response.json().slots.map(s => s.id)).to.include(pm.collectionVariables.get(\"slot_25_1000\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-20 Setup: book 25 Nov 10:00 AM again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotId\": \"{{slot_25_1000}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"aliAppointmentId\", pm.response.json().appointment.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-20 Cancel at 7:00 AM (3 hours before)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{aliAppointmentId}}/cancel",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Status is cancelled\", () => pm.expect(body.appointment.status).to.eql(\"cancelled\"));",
+                  "pm.test(\"TC-30 Cancellation email was sent\", () => pm.expect(body.notification.status).to.eql(\"sent\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-20 Slot is available again",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/{{ahmedDoctorId}}/slots?from=2026-11-24T19:00:00.000Z&to=2026-11-25T19:00:00.000Z",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"25 Nov 10:00 AM is offered again\", () => pm.expect(pm.response.json().slots.map(s => s.id)).to.include(pm.collectionVariables.get(\"slot_25_1000\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-33 Setup: book 25 Nov 10:00 AM again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotId\": \"{{slot_25_1000}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"aliAppointmentId\", pm.response.json().appointment.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: sign in as admin (25 Nov 2026 08:00 AM PKT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as admin@clinic.local. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@clinic.local\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: test clock = 25 Nov 2026 08:00 AM PKT",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/settings",
+            "description": "Exactly two hours before 10:00 AM.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testClock\": \"2026-11-25T03:00:00.000Z\",\n  \"emailServiceEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Clock is frozen at 25 Nov 2026 08:00 AM PKT\", () => pm.expect(new Date(pm.response.json().settings.testClock).toISOString()).to.eql(\"2026-11-25T03:00:00.000Z\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Ali Ahmed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-33 Cancel exactly 2 hours before",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments/{{aliAppointmentId}}/cancel",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Allowed: status is cancelled\", () => pm.expect(pm.response.json().appointment.status).to.eql(\"cancelled\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-30/31 Cancel and reschedule emails are in Ali's inbox",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const types = pm.response.json().notifications.filter(n => n.status === \"sent\").map(n => n.type);",
+                  "pm.test(\"TC-30 cancellation email listed\", () => pm.expect(types).to.include(\"booking_cancelled\"));",
+                  "pm.test(\"TC-31 reschedule email listed\", () => pm.expect(types).to.include(\"booking_rescheduled\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-09 Email service unavailable (TC-32)",
+      "description": "",
+      "item": [
+        {
+          "name": "Setup: sign in as admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as admin@clinic.local. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@clinic.local\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: email service OFF",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/settings",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emailServiceEnabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Email service is off\", () => pm.expect(pm.response.json().settings.emailServiceEnabled).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Ali Ahmed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-32 Booking still succeeds while email is down (25 Nov 11:30 AM)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/appointments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotId\": \"{{slot_25_1130}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Appointment is booked\", () => pm.expect(body.appointment.status).to.eql(\"booked\"));",
+                  "pm.test(\"Email is reported as failed, not sent\", () => pm.expect(body.notification.status).to.eql(\"failed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: sign in as admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as admin@clinic.local. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@clinic.local\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: email service ON",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/settings",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emailServiceEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Email service is on\", () => pm.expect(pm.response.json().settings.emailServiceEnabled).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-08 Doctor availability (TC-25 to TC-28)",
+      "description": "",
+      "item": [
+        {
+          "name": "Sign in as staff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as staff@clinic.local. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"staff@clinic.local\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-25 Add slot 27 Nov 2026, 12:00 PM",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/slots",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"doctorId\": \"{{ahmedDoctorId}}\",\n  \"startTimes\": [\n    \"2026-11-27T07:00:00.000Z\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 201\", () => pm.response.to.have.status(201));",
+                  "const s = pm.response.json().slots[0];",
+                  "pm.collectionVariables.set(\"newSlotId\", s.id);",
+                  "pm.test(\"Slot created at 12:00 PM PKT\", () => pm.expect(new Date(s.startTime).toISOString()).to.eql(\"2026-11-27T07:00:00.000Z\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-25 New slot appears in the schedule",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/{{ahmedDoctorId}}/slots?from=2026-11-26T19:00:00.000Z&to=2026-11-27T19:00:00.000Z",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"27 Nov 12:00 PM is listed\", () => pm.expect(pm.response.json().slots.map(s => s.id)).to.include(pm.collectionVariables.get(\"newSlotId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-26 Move the slot from 12:00 PM to 1:00 PM",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/slots/{{newSlotId}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startTime\": \"2026-11-27T08:00:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Slot now starts at 1:00 PM PKT\", () => pm.expect(new Date(pm.response.json().slot.startTime).toISOString()).to.eql(\"2026-11-27T08:00:00.000Z\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-27 Remove the slot",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/slots/{{newSlotId}}",
+            "description": "TC-26 moved the 27 Nov slot to 1:00 PM, so this removes that same slot."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-27 Slot no longer offered",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/{{ahmedDoctorId}}/slots?from=2026-11-26T19:00:00.000Z&to=2026-11-27T19:00:00.000Z",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"27 Nov slot is gone\", () => pm.expect(pm.response.json().slots.map(s => s.id)).to.not.include(pm.collectionVariables.get(\"newSlotId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Ali Ahmed (patient)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as ali@gmail.com. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ali@gmail.com\",\n  \"password\": \"Ali@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-28 Patient tries to add a slot",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/slots",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"doctorId\": \"{{ahmedDoctorId}}\",\n  \"startTimes\": [\n    \"2026-11-27T09:00:00.000Z\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Access denied\", () => pm.expect(pm.response.json().error.code).to.eql(\"FORBIDDEN\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-28 Schedule unchanged",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/{{ahmedDoctorId}}/slots?from=2026-11-26T19:00:00.000Z&to=2026-11-27T19:00:00.000Z",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"No slot was added on 27 Nov\", () => pm.expect(pm.response.json().slots.length).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "99 Teardown",
+      "description": "Puts the test clock back to 24 Nov 2026 09:00 AM PKT.",
+      "item": [
+        {
+          "name": "Setup: sign in as admin (24 Nov 2026 09:00 AM PKT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Signs in as admin@clinic.local. The session cookie is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@clinic.local\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "const csrf = pm.cookies.get(\"XSRF-TOKEN\"); if (csrf) pm.collectionVariables.set(\"csrfToken\", csrf);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup: test clock = 24 Nov 2026 09:00 AM PKT",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/settings",
+            "description": "Back to the starting time.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testClock\": \"2026-11-24T04:00:00.000Z\",\n  \"emailServiceEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Clock is frozen at 24 Nov 2026 09:00 AM PKT\", () => pm.expect(new Date(pm.response.json().settings.testClock).toISOString()).to.eql(\"2026-11-24T04:00:00.000Z\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "csrfToken",
+      "value": ""
+    },
+    {
+      "key": "ahmedDoctorId",
+      "value": ""
+    },
+    {
+      "key": "aliAppointmentId",
+      "value": ""
+    },
+    {
+      "key": "aliRescheduledId",
+      "value": ""
+    },
+    {
+      "key": "saraAppointmentId",
+      "value": ""
+    },
+    {
+      "key": "newSlotId",
+      "value": ""
+    },
+    {
+      "key": "slot_25_1000",
+      "value": ""
+    },
+    {
+      "key": "slot_25_1100",
+      "value": ""
+    },
+    {
+      "key": "slot_25_1130",
+      "value": ""
+    },
+    {
+      "key": "slot_26_1000",
+      "value": ""
+    },
+    {
+      "key": "slot_26_1100",
+      "value": ""
+    }
+  ]
+}

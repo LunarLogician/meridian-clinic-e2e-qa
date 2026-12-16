@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+/*
+ * "Clay & Linen" theme.
+ * The app's components use Tailwind's slate / teal / rose / amber / emerald / sky
+ * colour names. Here we re-tint those palettes into warm browns, so every screen
+ * picks up the new look without renaming classes:
+ *   slate   -> linen and ink browns (backgrounds, borders, text)
+ *   teal    -> cocoa (the main brand colour: buttons, links, selection)
+ *   rose    -> brick (errors, cancel)
+ *   amber   -> honey (warnings, test clock, rescheduled)
+ *   emerald -> olive (success)
+ *   sky / indigo -> dusty blue-grey (info)
+ */
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-hand: "Caveat", "Segoe Print", cursive;
+
+  --color-white: #fffdf9;
+
+  --color-slate-50: #f2ebe1;
+  --color-slate-100: #ebe2d5;
+  --color-slate-200: #e1d3c1;
+  --color-slate-300: #cdb8a0;
+  --color-slate-400: #a8917a;
+  --color-slate-500: #7a6553;
+  --color-slate-600: #65544a;
+  --color-slate-700: #514339;
+  --color-slate-800: #3b3028;
+  --color-slate-900: #2b211a;
+  --color-slate-950: #1e1712;
+
+  --color-teal-50: #f5ede3;
+  --color-teal-100: #ebdcc9;
+  --color-teal-200: #dcc2a3;
+  --color-teal-300: #c99b6d;
+  --color-teal-400: #b07d4f;
+  --color-teal-500: #9a6640;
+  --color-teal-600: #865733;
+  --color-teal-700: #7a4e2d;
+  --color-teal-800: #5c3a20;
+  --color-teal-900: #46301e;
+  --color-teal-950: #2e1f13;
+
+  --color-rose-50: #fbede8;
+  --color-rose-100: #f6d8ce;
+  --color-rose-200: #edb5a3;
+  --color-rose-300: #e08f78;
+  --color-rose-400: #cc6a50;
+  --color-rose-500: #b5502f;
+  --color-rose-600: #a3402a;
+  --color-rose-700: #8c3322;
+  --color-rose-800: #6f281b;
+  --color-rose-900: #561f16;
+
+  --color-amber-50: #fbf3e4;
+  --color-amber-100: #f5e4c2;
+  --color-amber-200: #edcc90;
+  --color-amber-300: #e0af5e;
+  --color-amber-400: #cf933a;
+  --color-amber-500: #b87a26;
+  --color-amber-600: #99621d;
+  --color-amber-700: #7a4d18;
+  --color-amber-800: #5e3b14;
+  --color-amber-900: #4a2f11;
+
+  --color-emerald-50: #f1f2e6;
+  --color-emerald-100: #e1e5c8;
+  --color-emerald-200: #c8d0a0;
+  --color-emerald-300: #a9b577;
+  --color-emerald-400: #8a9956;
+  --color-emerald-500: #6f7f3e;
+  --color-emerald-600: #5a6833;
+  --color-emerald-700: #48532a;
+  --color-emerald-800: #383f21;
+  --color-emerald-900: #2c321b;
+
+  --color-sky-50: #eef1f2;
+  --color-sky-100: #dde3e6;
+  --color-sky-200: #c3ced3;
+  --color-sky-300: #a0b0b8;
+  --color-sky-400: #7d929c;
+  --color-sky-500: #627882;
+  --color-sky-600: #4f636c;
+  --color-sky-700: #415159;
+  --color-sky-800: #344248;
+  --color-sky-900: #29343a;
+
+  --color-indigo-50: #eef1f2;
+  --color-indigo-100: #dde3e6;
+  --color-indigo-500: #627882;
+  --color-indigo-600: #4f636c;
+  --color-indigo-700: #415159;
+}
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-serif {
+    font-family: var(--font-serif);
+    font-variation-settings: "SOFT" 100;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background-color: #e6d5c0;
+    color: #2b211a;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+@layer components {
+  /* Cards: soft cream paper with slightly uneven corners and a warm shadow. */
+  .card {
+    @apply bg-white border border-slate-200/70;
+    border-radius: 22px 26px 20px 24px;
+    box-shadow: 0 10px 28px -12px rgba(92, 58, 32, 0.18);
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-teal-800 transition-colors disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-2 focus:ring-offset-slate-50;
+    border-radius: 16px 20px 16px 18px;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-slate-800 border-[1.5px] border-slate-300 bg-transparent hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-2 focus:ring-offset-slate-50;
+    border-radius: 16px 20px 16px 18px;
+  }
+
+  /* Organic "pebble" shapes used for avatars and background decoration. */
+  .blob-1 { border-radius: 58% 42% 63% 37% / 45% 55% 45% 55%; }
+  .blob-2 { border-radius: 41% 59% 38% 62% / 57% 43% 57% 43%; }
+  .blob-3 { border-radius: 55% 45% 52% 48% / 48% 56% 44% 52%; }
+  .blob-4 { border-radius: 46% 54% 41% 59% / 57% 43% 57% 43%; }
+
+  /* A short handwritten note. */
+  .hand-note {
+    font-family: var(--font-hand);
+    @apply text-teal-500;
+    font-size: 1.4rem;
+    line-height: 1.2;
+    display: inline-block;
+    transform: rotate(-1.5deg);
+    transform-origin: left center;
+  }
+
+  /* Small, deliberate imperfections: cards that sit a little crooked. */
+  .tilt-l { transform: rotate(-0.8deg); }
+  .tilt-r { transform: rotate(0.6deg); }
+  .tilt-xs-l { transform: rotate(-0.25deg); }
+  .tilt-xs-r { transform: rotate(0.2deg); }
+  .tilt-l:hover,
+  .tilt-r:hover { transform: rotate(0deg) translateY(-2px); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tilt-l,
+    .tilt-r { transition: transform 200ms ease, box-shadow 200ms ease; }
+  }
+}
